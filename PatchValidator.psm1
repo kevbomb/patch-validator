@@ -1,5 +1,7 @@
-Set-StrictMode -Version 2.0
+﻿Set-StrictMode -Version 2.0
 . (Join-Path $PSScriptRoot 'EvidenceSecurity.ps1')
+. (Join-Path $PSScriptRoot 'Diagnostics.ps1')
+. (Join-Path $PSScriptRoot 'Applications.ps1')
 
 function Get-PatchSnapshot {
     [CmdletBinding(DefaultParameterSetName='Computer')]
@@ -12,14 +14,16 @@ function Get-PatchSnapshot {
         [Parameter(ParameterSetName='Computer')][ValidateSet('Default','Kerberos','Negotiate')][string]$Authentication = 'Default',
         [Parameter(ParameterSetName='Computer')][string]$ConfigurationName,
         [Parameter(Mandatory,ParameterSetName='Session')][System.Management.Automation.Runspaces.PSSession]$Session,
-        [switch]$CheckAuthenticode
+        [switch]$CheckAuthenticode,
+        [ValidateSet('Service','Application')][string]$TargetType='Service'
     )
     if ($ServiceName.Trim().Length -eq 0 -or $ServiceName.Length -gt 256) { throw 'Enter a service name of 1 to 256 characters.' }
     if ([string]::IsNullOrWhiteSpace($ComputerName)) { $ComputerName = $env:COMPUTERNAME }
     $ComputerName = $ComputerName.Trim()
-    $collectorPath = Join-Path $PSScriptRoot 'Collect-Service.ps1'
+    $collectorPath = if ($TargetType -eq 'Application') { Join-Path $PSScriptRoot 'Collect-Application.ps1' } else { Join-Path $PSScriptRoot 'Collect-Service.ps1' }
     if ($PSCmdlet.ParameterSetName -eq 'Computer' -and $ComputerName -in @('.', 'localhost', $env:COMPUTERNAME) -and $null -eq $Credential -and -not $UseSSL -and -not $ConfigurationName) {
-        & $collectorPath -ServiceName $ServiceName.Trim() -VersionFile $VersionFile -CheckAuthenticode:$CheckAuthenticode
+        if ($TargetType -eq 'Application') { & $collectorPath -ApplicationName $ServiceName.Trim() }
+        else { & $collectorPath -ServiceName $ServiceName.Trim() -VersionFile $VersionFile -CheckAuthenticode:$CheckAuthenticode }
     } else {
         # Only this bundled collector is executed. User entries remain arguments.
         $parsedAddress = $null
@@ -37,6 +41,7 @@ function Get-PatchSnapshot {
         $options = New-PSSessionOption -OpenTimeout 10000 -OperationTimeout 20000
         $collectorArguments = @($ServiceName.Trim(),$VersionFile)
         if ($CheckAuthenticode) { $collectorArguments += $true }
+        if ($TargetType -eq 'Application') { $collectorArguments=@($ServiceName.Trim()) }
         $remoteArguments = @{ScriptBlock=$collector;ArgumentList=$collectorArguments;ErrorAction='Stop'}
         if ($PSCmdlet.ParameterSetName -eq 'Session') { $remoteArguments.Session = $Session }
         else {
@@ -54,6 +59,9 @@ function Get-PatchSnapshot {
 
 function Assert-PatchSnapshot {
     param([Parameter(Mandatory)]$Snapshot)
+    $type=Get-PatchProperty $Snapshot 'SnapshotType' 'Service'
+    if ($type -eq 'Application') { Assert-PatchApplicationSnapshot $Snapshot;return }
+    if ($type -ne 'Service') { throw 'Unsupported snapshot type.' }
     $required = @('SchemaVersion','CapturedAtUtc','ComputerName','ServiceName','DisplayName','State','StartMode',
         'ProcessId','ProcessStartedAtUtc','ExecutablePath','VersionPath','VersionSource','ProductName','CompanyName',
         'ProductVersion','FileVersion','FileSha256','FileModifiedAtUtc','SelectionReliable','Notes')
@@ -129,7 +137,7 @@ function Compare-PatchSnapshot {
         [Parameter(Mandatory)]$Before,
         [Parameter(Mandatory)]$After,
         [string]$ExpectedVersion,
-        [ValidateSet('Auto','ProductVersion','FileVersion')][string]$VersionField = 'Auto',
+        [ValidateSet('Auto','ProductVersion','FileVersion','DisplayVersion')][string]$VersionField = 'Auto',
         [ValidateSet('Same as before','Running','Stopped','Paused')][string]$ExpectedState = 'Same as before',
         [switch]$RequireSignedBaseline,
         [switch]$RequireValidSignature,
@@ -137,6 +145,13 @@ function Compare-PatchSnapshot {
     )
     Assert-PatchSnapshot $Before
     Assert-PatchSnapshot $After
+    $beforeType=Get-PatchProperty $Before 'SnapshotType' 'Service';$afterType=Get-PatchProperty $After 'SnapshotType' 'Service'
+    if ($beforeType -ne $afterType) { throw 'Cannot compare application and service snapshots.' }
+    if ($beforeType -eq 'Application') {
+        if ($VersionField -notin @('Auto','DisplayVersion') -or $ExpectedState -ne 'Same as before') { throw 'Application comparison uses DisplayVersion and has no expected service state.' }
+        return Compare-PatchApplicationSnapshot $Before $After -ExpectedVersion $ExpectedVersion -RequireSignedBaseline:$RequireSignedBaseline -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
+    }
+    if ($VersionField -eq 'DisplayVersion') { throw 'DisplayVersion is only supported for application snapshots.' }
     if ($Before.ComputerName -ine $After.ComputerName -or $Before.ServiceName -ine $After.ServiceName) {
         throw 'The snapshots must identify the same computer and service.'
     }
@@ -337,4 +352,5 @@ function Read-PatchReport {
 }
 
 . (Join-Path $PSScriptRoot 'Batch.ps1')
-Export-ModuleMember -Function Get-PatchSnapshot,Compare-PatchSnapshot,Save-PatchSnapshot,Read-PatchSnapshot,Save-PatchReport,Read-PatchReport,Get-PatchSigningCertificate,Get-PatchErrorMessage,Import-PatchHostCsv,Import-PatchServiceCsv,New-PatchBatchPlan,Get-PatchBatchCapture,Save-PatchBatchBaseline,Read-PatchBatchBaseline,Save-PatchBatchReport,Read-PatchBatchReport
+. (Join-Path $PSScriptRoot 'CommandLine.ps1')
+Export-ModuleMember -Function Get-PatchSnapshot,Compare-PatchSnapshot,Save-PatchSnapshot,Read-PatchSnapshot,Save-PatchReport,Read-PatchReport,Get-PatchSigningCertificate,Get-PatchErrorMessage,Import-PatchHostCsv,Import-PatchServiceCsv,New-PatchBatchPlan,Get-PatchBatchCapture,Save-PatchBatchBaseline,Read-PatchBatchBaseline,Save-PatchBatchReport,Read-PatchBatchReport,Get-PatchApplicationSnapshot,Import-PatchApplicationCsv,New-PatchApplicationPlan,Invoke-PatchValidation

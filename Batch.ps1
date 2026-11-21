@@ -1,4 +1,4 @@
-# CSV inputs are configuration only. Evidence remains signed/verified JSON.
+﻿# CSV inputs are configuration only. Evidence remains signed/verified JSON.
 function Read-PatchCsv {
     param([string]$Path,[string[]]$Required,[string[]]$Allowed)
     $stream = [IO.File]::Open([IO.Path]::GetFullPath($Path),[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
@@ -90,24 +90,43 @@ function Assert-PatchBatchTargets($Targets) {
     if (@($Targets).Count -eq 0 -or @($Targets).Count -gt 500) { throw 'Batch evidence must contain between 1 and 500 targets.' }
     $seen = @{}
     foreach ($target in $Targets) {
-        $clean = @(New-PatchBatchPlan -Hosts @($target.ComputerName) -Services @($target))[0]
-        $key = $clean.ComputerName.ToLowerInvariant() + '|' + $clean.ServiceName.ToLowerInvariant()
+        $type=Get-PatchProperty $target 'TargetType' 'Service'
+        if ($type -eq 'Application') {
+            $clean=@(New-PatchApplicationPlan -Hosts @($target.ComputerName) -Applications @($target))[0]
+            $key=$clean.ComputerName+'|Application|'+$clean.ApplicationName
+        } elseif ($type -eq 'Service') {
+            $clean = @(New-PatchBatchPlan -Hosts @($target.ComputerName) -Services @($target))[0]
+            $key = $clean.ComputerName + '|Service|' + $clean.ServiceName
+        } else { throw 'Unsupported batch target type.' }
         if ($seen.ContainsKey($key)) { throw 'Duplicate target in batch evidence.' }
         $seen[$key]=$true
         $clean
     }
 }
+function Assert-PatchTargetSnapshot($Target,$Snapshot) {
+    Assert-PatchSnapshot $Snapshot
+    $type=Get-PatchProperty $Target 'TargetType' 'Service'
+    if ($type -ne (Get-PatchProperty $Snapshot 'SnapshotType' 'Service')) { throw 'Snapshot type does not match the batch target.' }
+    if ($type -eq 'Application' -and $Target.ApplicationName -ine $Snapshot.DisplayName) { throw 'Application snapshot does not match its batch target.' }
+    if ($type -eq 'Service' -and $Target.ServiceName -ine $Snapshot.ServiceName -and $Target.ServiceName -ine $Snapshot.DisplayName) { throw 'Service snapshot does not match its batch target.' }
+}
 function Get-PatchBatchCapture {
     [CmdletBinding()] param([Parameter(Mandatory)]$Target,[hashtable]$Connection=@{})
-    $clean = @(New-PatchBatchPlan @($Target.ComputerName) @($Target))[0]
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    Write-PatchDiagnostic -Event CaptureStarted
+    $clean = @(Assert-PatchBatchTargets @($Target))[0]
     foreach ($key in $Connection.Keys) {
         if ($key -notin @('Credential','UseSSL','Authentication','ConfigurationName','CheckAuthenticode')) { throw 'Unsupported batch connection setting.' }
     }
     try {
-        $snapshot = Get-PatchSnapshot -ServiceName $clean.ServiceName -ComputerName $clean.ComputerName -VersionFile $clean.VersionFile @Connection
-        Assert-PatchSnapshot $snapshot
+        if ((Get-PatchProperty $clean 'TargetType') -eq 'Application') {
+            $appConnection=@{};foreach ($key in $Connection.Keys) { if ($key -ne 'CheckAuthenticode') { $appConnection[$key]=$Connection[$key] } }
+            $snapshot=Get-PatchApplicationSnapshot -ApplicationName $clean.ApplicationName -ComputerName $clean.ComputerName @appConnection
+        } else { $snapshot = Get-PatchSnapshot -ServiceName $clean.ServiceName -ComputerName $clean.ComputerName -VersionFile $clean.VersionFile @Connection }
+        Assert-PatchTargetSnapshot $clean $snapshot
+        Write-PatchDiagnostic -Event CaptureCompleted -DurationMs $watch.ElapsedMilliseconds
         [pscustomobject]@{Snapshot=$snapshot;Error=$null}
-    } catch { [pscustomobject]@{Snapshot=$null;Error=(Get-PatchErrorMessage $_)} }
+    } catch { Write-PatchDiagnostic -Event CaptureFailed -Level Error -DurationMs $watch.ElapsedMilliseconds -Failure $_; [pscustomobject]@{Snapshot=$null;Error=(Get-PatchErrorMessage $_)} }
 }
 function Save-PatchBatchBaseline {
     [CmdletBinding()] param([Parameter(Mandatory)][object[]]$Items,[Parameter(Mandatory)][string]$Path,
@@ -116,6 +135,7 @@ function Save-PatchBatchBaseline {
     $cleanItems = @()
     for ($i=0; $i -lt $Items.Count; $i++) {
         $snapshot = $Items[$i].Before
+        if ($null -ne $snapshot) { Assert-PatchTargetSnapshot $targets[$i] $snapshot }
         if ($null -ne $snapshot -and $null -ne $SigningCertificate -and (Get-PatchEvidenceState $snapshot) -notin @('InMemory','Verified')) { throw 'Unverified or modified batch evidence cannot be re-signed. Capture a new baseline.' }
         $cleanSnapshot = if ($null -ne $snapshot) { ConvertTo-PatchSnapshotData $snapshot } else { $null }
         $cleanItems += [pscustomobject]@{Target=$targets[$i];Snapshot=$cleanSnapshot}
@@ -123,15 +143,25 @@ function Save-PatchBatchBaseline {
     Write-PatchEvidence -Document ([pscustomobject]@{DocumentType='PatchValidatorBatchBaseline';SchemaVersion=1;Items=$cleanItems}) -Path $Path -SigningCertificate $SigningCertificate -RequireSignature:$RequireSignature
 }
 function Read-PatchBatchBaseline {
-    [CmdletBinding()] param([Parameter(Mandatory)][string]$Path,[string[]]$TrustedSignerThumbprint,[switch]$RequireSignature)
+    [CmdletBinding()] param([Parameter(Mandatory)][string]$Path,[string[]]$TrustedSignerThumbprint,[switch]$RequireSignature,[switch]$AllowSingleSnapshot)
     $evidence = Read-PatchEvidence -Path $Path -TrustedSignerThumbprint $TrustedSignerThumbprint -RequireSignature:$RequireSignature
     $doc = $evidence.Document
+    if($AllowSingleSnapshot -and $doc.DocumentType -eq 'PatchValidatorSnapshot' -and $doc.SchemaVersion -eq 1){
+        $snapshot=ConvertFrom-PatchSnapshotData $doc.Snapshot
+        if((Get-PatchProperty $snapshot 'SnapshotType') -eq 'Application'){
+            $target=@(New-PatchApplicationPlan @($snapshot.ComputerName) @($snapshot.DisplayName))[0]
+        }else{
+            $target=@(New-PatchBatchPlan @($snapshot.ComputerName) @([pscustomobject]@{ServiceName=$snapshot.ServiceName;VersionFile=$snapshot.VersionPath}))[0]
+        }
+        $doc=[pscustomobject]@{DocumentType='PatchValidatorBatchBaseline';SchemaVersion=1;Items=@([pscustomobject]@{Target=$target;Snapshot=$snapshot})}
+    }
     if ($doc.DocumentType -ne 'PatchValidatorBatchBaseline' -or $doc.SchemaVersion -ne 1) { throw 'Invalid batch baseline format.' }
     $targets = @(Assert-PatchBatchTargets @($doc.Items | ForEach-Object { $_.Target }))
     for ($i=0; $i -lt $targets.Count; $i++) {
         $snapshot = $null
         if ($null -ne $doc.Items[$i].Snapshot) {
             $snapshot = ConvertFrom-PatchSnapshotData $doc.Items[$i].Snapshot
+            Assert-PatchTargetSnapshot $targets[$i] $snapshot
             Register-PatchEvidence $snapshot $evidence.Status $evidence.Signer
         }
         [pscustomobject]@{Target=$targets[$i];Before=$snapshot;After=$null;Report=$null;Result='Review';Detail='Loaded baseline; after capture pending.'}
@@ -148,6 +178,8 @@ function Save-PatchBatchReport {
         $verdict='Review'
         if ($null -ne $item.Before -and $null -ne $item.After) {
             try {
+                Assert-PatchTargetSnapshot $target $item.Before
+                Assert-PatchTargetSnapshot $target $item.After
                 $report = Compare-PatchSnapshot $item.Before $item.After -ExpectedVersion $target.ExpectedVersion -VersionField $target.VersionField -ExpectedState $target.ExpectedState -RequireSignedBaseline:$RequireSignedBaseline -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
                 $verdict=$report.Verdict; $detail=$report.Summary
                 $report.Before=ConvertTo-PatchSnapshotData $item.Before; $report.After=ConvertTo-PatchSnapshotData $item.After

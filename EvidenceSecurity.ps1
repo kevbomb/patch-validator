@@ -14,6 +14,11 @@ function Get-PatchProperty($Value, [string]$Name, $Default = $null) {
 function ConvertTo-PatchSnapshotData($Snapshot) {
     Assert-PatchSnapshot $Snapshot
     $data = [ordered]@{}
+    if ((Get-PatchProperty $Snapshot 'SnapshotType') -eq 'Application') {
+        foreach ($name in $script:applicationFields) { $data[$name]=Get-PatchProperty $Snapshot $name }
+        $data.Notes=@($Snapshot.Notes)
+        return [pscustomobject]$data
+    }
     foreach ($name in $script:snapshotFields) { $data[$name] = Get-PatchProperty $Snapshot $name }
     $data.Notes = @($Snapshot.Notes)
     $signature = Get-PatchProperty $Snapshot 'Authenticode'

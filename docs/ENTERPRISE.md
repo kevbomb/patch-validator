@@ -12,6 +12,8 @@ For a non-domain/local account, select Negotiate plus **Use HTTPS (5986)** and e
 
 ## Rights needed for collection
 
+For **Installed applications** mode, collection reads machine-wide uninstall registrations in both registry views and MachineGuid; it does not query services/processes or read application binaries. Delegate read access to those registry keys plus the selected remoting endpoint. Executable Authenticode/expected-signer policy cannot be satisfied by registry publisher text and produces Review in application mode. Evidence signing still applies. See [APPLICATIONS.md](APPLICATIONS.md) for coverage and limitations.
+
 Use a dedicated delegated account or the operator's authorized identity; do not use Domain Admin. Required rights depend on the target endpoint and service:
 
 - Permission to connect to the selected PowerShell endpoint and execute its authorized collector.

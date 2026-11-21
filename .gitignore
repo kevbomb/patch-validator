@@ -9,3 +9,11 @@ preview*.png
 # Local operational inputs; publish only the generic templates under examples/.
 /Host List/
 /Service List/
+/Application List/
+/App List/
+# Generated diagnostics and local evidence
+*.log
+*.jsonl
+*-baseline.json
+*-report.json
+header-preview*.png

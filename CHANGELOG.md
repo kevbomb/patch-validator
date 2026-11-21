@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0
+
+- Fix title clipping by measuring the header text in an automatic layout.
+- Add local structured diagnostics for GUI and CLI stages, capture timing, results and sanitized errors. Exclude credentials and raw exception data; logging failures do not stop validation.
+
+- Open the combined service/application scanner directly from the main launcher. Add prominent check-type and single/CSV selectors, conditional service fields, numbered capture actions, a larger results grid, result colors/counts and collection progress.
+- Preserve expected service state, product/file version selection and optional component paths. Allow a single captured target's expected version/state criteria to be adjusted and compared again without rescanning.
+- Load earlier single-service and application snapshots in the unified workflow, preserving evidence verification; new GUI/CLI saves use batch evidence even for one target.
+- Add console `Preview`, `CaptureBefore` and `CaptureAfter` actions with single/CSV hosts and services/applications, credential prompting, existing security/signing options, explicit output replacement and documented exit codes. Export `Invoke-PatchValidation` for structured automation.
+- Keep service/application collectors shared between GUI and CLI. Extend regression coverage to 165 tests, retain both PowerShell runtimes, and document command-line use.
+- Ignore the local `App List` directory in addition to the existing operational-list folders.
+
+## 0.5.0
+
+- Add **Installed applications** to the batch GUI: one application or a names-only `DisplayName` CSV, independently of one computer or a hosts CSV.
+- Read machine-wide 32/64-bit Programs and Features registration data using read-only registry access. Do not invoke Windows Installer, uninstall commands, or application executables. Per-user, Store and portable apps are outside this inventory.
+- Capture registered versions, presence, match count, publisher text and registration identity. Flag duplicates, missing versions, partial inventory and identity changes for review; do not invent service/process checks for applications.
+- Preserve credential, transport, cancellation, evidence signing and baseline/report workflows. Application snapshots have an explicit type; existing service baselines remain compatible. Registry publisher text never satisfies executable signer policy.
+- Include the application CSV template, guide and 28 new tests. All 148 tests and both GUI smoke checks passed on PowerShell 5.1 and 7.6.6. A real local Microsoft Edge registration capture succeeded; live remote application collection still requires deployment validation.
+
 ## 0.4.0
 
 This release combines enterprise security hardening and CSV batch validation. It preserves the single-computer/service GUI and read-only collector.
