@@ -75,7 +75,7 @@ function Invoke-PatchValidation {
             }else{
                 $item.After=$capture.Snapshot
                 try{
-                    $item.Report=Compare-PatchSnapshot $item.Before $item.After -ExpectedVersion $item.Target.ExpectedVersion -VersionField $item.Target.VersionField -ExpectedState $item.Target.ExpectedState -RequireSignedBaseline:$RequireSignedEvidence -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
+                    $item.Report=Compare-PatchBatchTarget -Target $item.Target -Before $item.Before -After $item.After -RequireSignedBaseline:$RequireSignedEvidence -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
                     $item.Result=$item.Report.Verdict;$item.Detail=$item.Report.Summary
                 }catch{$item.Report=$null;$item.Result='Review';$item.Detail=Get-PatchErrorMessage $_}
             }

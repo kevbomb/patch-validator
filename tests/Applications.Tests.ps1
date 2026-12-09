@@ -172,6 +172,12 @@ Describe 'Application evidence persistence' {
         $items[0].Before=$before;$target.ApplicationName='Wrong application';Assert-AppThrows { Save-PatchBatchBaseline $items $path }
         Save-PatchBatchReport $items $path;(Get-Content $path -Raw | ConvertFrom-Json).Verdict | Should Be Review
     }
+    It 'prevents a Pass when the application snapshots belong to another host' {
+        $items[0].Before.ComputerName='SERVER2'
+        $items[0].After.ComputerName='SERVER2'
+        Save-PatchBatchReport $items $path
+        (Get-Content $path -Raw | ConvertFrom-Json).Verdict | Should Be Review
+    }
     It 'verifies signed application evidence and detects changes after loading' {
         $key=New-Object Security.Cryptography.RSACng(2048)
         $request=New-Object Security.Cryptography.X509Certificates.CertificateRequest('CN=Application Test',$key,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)

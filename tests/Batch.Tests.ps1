@@ -178,4 +178,18 @@ Describe 'Batch baseline and report evidence' {
         $loaded.Items[0].Verdict | Should Be Review
         $loaded.Items[0].Report.Verdict | Should Be Review
     }
+    It 'prevents a Pass when the service snapshots belong to another host' {
+        $items[0].Before.ComputerName='SERVER2'
+        $items[0].After.ComputerName='SERVER2'
+        { Save-PatchBatchBaseline $items $path } | Assert-BatchThrows
+        Save-PatchBatchReport $items $path
+        $doc=Get-Content $path -Raw | ConvertFrom-Json
+        $doc.Verdict | Should Be Review
+        $doc.Items[0].Verdict | Should Be Review
+    }
+    It 'does not claim a Pass for an IP target without a bound computer name' {
+        $items[0].Target.ComputerName='192.0.2.10'
+        Save-PatchBatchReport $items $path
+        (Get-Content $path -Raw | ConvertFrom-Json).Verdict | Should Be Review
+    }
 }

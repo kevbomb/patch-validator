@@ -5,8 +5,9 @@ PowerShell GUI and command-line workflows support one computer or a CSV host lis
 and one service/application or a CSV of display names. Collection is read-only:
 Patch Validator does not install patches, change services, or configure WinRM.
 
-**Version 0.6.0** adds a unified GUI, application inventory, command-line actions,
-an automatically sized title, and local troubleshooting logs.
+**Version 0.6.1** binds batch evidence to the selected host. The unified GUI,
+application inventory, command-line actions, automatically sized title, and
+local troubleshooting logs were added in version 0.6.0.
 
 ## Requirements and launch
 
@@ -80,6 +81,10 @@ expected versions, credentials, scripting and the module API.
 
 Unsigned saved baselines produce **Review** after loading. Configure evidence
 signing and approved signer pins when authenticated audit evidence is required.
+Batch results compare the selected host with the snapshot computer name. A
+selected FQDN may match its short Windows computer name. IP-based targets can
+still be captured, but their batch reports are **Review** because the snapshot
+does not establish a binding between the computer name and selected IP address.
 
 Application scans read machine-wide Programs and Features registrations in both
 32-bit and 64-bit views. They exclude per-user, Store/MSIX, and portable apps.
@@ -138,7 +143,7 @@ powershell.exe -NoProfile -File .\tests\Run-Tests.ps1
 powershell.exe -NoProfile -STA -File .\Start-PatchValidator.ps1 -SmokeTest
 ```
 
-The suite requires Pester 3.4/4.x. **165 tests passed on PowerShell 5.1 and 7**.
+The suite requires Pester 3.4/4.x. **168 tests passed on PowerShell 5.1 and 7**.
 GUI smoke tests passed, and the corrected header was inspected in a rendered
 preview. Remote tests use mocks; live AD/HTTPS/JEA and full DPI coverage remain
 deployment checks. No test installs patches or changes services.

@@ -353,4 +353,4 @@ function Read-PatchReport {
 
 . (Join-Path $PSScriptRoot 'Batch.ps1')
 . (Join-Path $PSScriptRoot 'CommandLine.ps1')
-Export-ModuleMember -Function Get-PatchSnapshot,Compare-PatchSnapshot,Save-PatchSnapshot,Read-PatchSnapshot,Save-PatchReport,Read-PatchReport,Get-PatchSigningCertificate,Get-PatchErrorMessage,Import-PatchHostCsv,Import-PatchServiceCsv,New-PatchBatchPlan,Get-PatchBatchCapture,Save-PatchBatchBaseline,Read-PatchBatchBaseline,Save-PatchBatchReport,Read-PatchBatchReport,Get-PatchApplicationSnapshot,Import-PatchApplicationCsv,New-PatchApplicationPlan,Invoke-PatchValidation
+Export-ModuleMember -Function Get-PatchSnapshot,Compare-PatchSnapshot,Save-PatchSnapshot,Read-PatchSnapshot,Save-PatchReport,Read-PatchReport,Get-PatchSigningCertificate,Get-PatchErrorMessage,Import-PatchHostCsv,Import-PatchServiceCsv,New-PatchBatchPlan,Get-PatchBatchCapture,Save-PatchBatchBaseline,Read-PatchBatchBaseline,Compare-PatchBatchTarget,Save-PatchBatchReport,Read-PatchBatchReport,Get-PatchApplicationSnapshot,Import-PatchApplicationCsv,New-PatchApplicationPlan,Invoke-PatchValidation

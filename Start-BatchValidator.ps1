@@ -184,7 +184,7 @@ function Update-BatchCriteria {
     if(-not ($item.Target.PSObject.Properties.Name -contains 'ApplicationName')){$item.Target.VersionField=[string]$versionChoice.SelectedItem;$item.Target.ExpectedState=[string]$stateChoice.SelectedItem}
     $batch.Saved=$false
     if($item.Before -and $item.After){
-        try{$item.Report=Compare-PatchSnapshot $item.Before $item.After -ExpectedVersion $item.Target.ExpectedVersion -VersionField $item.Target.VersionField -ExpectedState $item.Target.ExpectedState -RequireSignedBaseline:$batch.Security.RequireSignedEvidence -RequireValidSignature:$batch.Security.RequireValidSignature -ExpectedPublisher $batch.Security.ExpectedPublisher;$item.Result=$item.Report.Verdict;$item.Detail=$item.Report.Summary}
+        try{$item.Report=Compare-PatchBatchTarget -Target $item.Target -Before $item.Before -After $item.After -RequireSignedBaseline:$batch.Security.RequireSignedEvidence -RequireValidSignature:$batch.Security.RequireValidSignature -ExpectedPublisher $batch.Security.ExpectedPublisher;$item.Result=$item.Report.Verdict;$item.Detail=$item.Report.Summary}
         catch{$item.Report=$null;$item.Result='Review';$item.Detail=Get-PatchErrorMessage $_}
     }
     Update-BatchGrid
@@ -357,7 +357,7 @@ $onBatchTick={
         }
         else {
             $item.After=$output[0].Snapshot
-            $item.Report=Compare-PatchSnapshot $item.Before $item.After -ExpectedVersion $item.Target.ExpectedVersion -VersionField $item.Target.VersionField -ExpectedState $item.Target.ExpectedState -RequireSignedBaseline:$batch.Security.RequireSignedEvidence -RequireValidSignature:$batch.Security.RequireValidSignature -ExpectedPublisher $batch.Security.ExpectedPublisher
+            $item.Report=Compare-PatchBatchTarget -Target $item.Target -Before $item.Before -After $item.After -RequireSignedBaseline:$batch.Security.RequireSignedEvidence -RequireValidSignature:$batch.Security.RequireValidSignature -ExpectedPublisher $batch.Security.ExpectedPublisher
             $item.Result=$item.Report.Verdict;$item.Detail=$item.Report.Summary
         }
     } catch { Write-PatchDiagnostic -Event CaptureFailed -Level Error -Stage $batch.Stage -Item ($batch.Cursor+1) -Failure $_; $item.Report=$null;$item.Result='Review';$item.Detail=if ($task.TimedOut) { 'Capture timed out; no completed result was accepted.' } else { Get-PatchErrorMessage $_ } }
@@ -442,7 +442,7 @@ try {
         $captureScript={
             param($Module,$Target,$Connection)
             if ($Target.ComputerName -eq 'failed.example.com') { return [pscustomobject]@{Snapshot=$null;Error='Simulated connection failure.'} }
-            $snapshot=[pscustomobject]@{SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName='FIXTURE';ComputerIdentity='11111111-1111-1111-1111-111111111111';ServiceName=$Target.ServiceName;DisplayName='Fixture';State='Running';StartMode='Auto';ProcessId=10;ProcessStartedAtUtc='2026-01-01T09:00:00Z';ExecutablePath='C:\App\svc.exe';VersionPath='C:\App\svc.exe';VersionSource='Service executable';ProductName='Fixture';CompanyName='Fixture';ProductVersion='1.0';FileVersion='1.0';FileSha256=('A'*64);FileModifiedAtUtc='2026-01-01T08:00:00Z';SelectionReliable=$true;Notes=@()}
+            $snapshot=[pscustomobject]@{SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName=$Target.ComputerName.Split('.')[0].ToUpperInvariant();ComputerIdentity='11111111-1111-1111-1111-111111111111';ServiceName=$Target.ServiceName;DisplayName='Fixture';State='Running';StartMode='Auto';ProcessId=10;ProcessStartedAtUtc='2026-01-01T09:00:00Z';ExecutablePath='C:\App\svc.exe';VersionPath='C:\App\svc.exe';VersionSource='Service executable';ProductName='Fixture';CompanyName='Fixture';ProductVersion='1.0';FileVersion='1.0';FileSha256=('A'*64);FileModifiedAtUtc='2026-01-01T08:00:00Z';SelectionReliable=$true;Notes=@()}
             [pscustomobject]@{Snapshot=$snapshot;Error=$null}
         }
         Set-BatchPlan @(New-PatchBatchPlan @('ok.example.com','failed.example.com','later.example.com') @('Svc1'))
@@ -471,7 +471,7 @@ try {
         $serviceFile.Clear();Set-BatchPlan @(Get-BatchInputPlan)
         $captureScript={
             param($Module,$Target,$Connection)
-            $snapshot=[pscustomobject]@{SnapshotType='Application';SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName='FIXTURE';ComputerIdentity='11111111-1111-1111-1111-111111111111';DisplayName=$Target.ApplicationName;State='Installed';DisplayVersion='1.0';Publisher='Example';InstallLocation='C:\Example';RegistrationId='HKLM|Registry64|Example';InventoryScope='Machine';MatchCount=1;SelectionReliable=$true;Notes=@()}
+            $snapshot=[pscustomobject]@{SnapshotType='Application';SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName=$Target.ComputerName.Split('.')[0].ToUpperInvariant();ComputerIdentity='11111111-1111-1111-1111-111111111111';DisplayName=$Target.ApplicationName;State='Installed';DisplayVersion='1.0';Publisher='Example';InstallLocation='C:\Example';RegistrationId='HKLM|Registry64|Example';InventoryScope='Machine';MatchCount=1;SelectionReliable=$true;Notes=@()}
             [pscustomobject]@{Snapshot=$snapshot;Error=$null}
         }
         Start-BatchStage 'Before'

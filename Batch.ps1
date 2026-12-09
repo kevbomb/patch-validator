@@ -107,6 +107,13 @@ function Assert-PatchTargetSnapshot($Target,$Snapshot) {
     Assert-PatchSnapshot $Snapshot
     $type=Get-PatchProperty $Target 'TargetType' 'Service'
     if ($type -ne (Get-PatchProperty $Snapshot 'SnapshotType' 'Service')) { throw 'Snapshot type does not match the batch target.' }
+    $targetName=[string]$Target.ComputerName
+    $snapshotName=[string]$Snapshot.ComputerName
+    $targetAddress=$null
+    if (-not [Net.IPAddress]::TryParse($targetName,[ref]$targetAddress)) {
+        $targetHost=$targetName.Split('.')[0]
+        if ($snapshotName -ine $targetName -and $snapshotName -ine $targetHost) { throw 'Snapshot computer does not match the batch target.' }
+    }
     if ($type -eq 'Application' -and $Target.ApplicationName -ine $Snapshot.DisplayName) { throw 'Application snapshot does not match its batch target.' }
     if ($type -eq 'Service' -and $Target.ServiceName -ine $Snapshot.ServiceName -and $Target.ServiceName -ine $Snapshot.DisplayName) { throw 'Service snapshot does not match its batch target.' }
 }
@@ -167,6 +174,16 @@ function Read-PatchBatchBaseline {
         [pscustomobject]@{Target=$targets[$i];Before=$snapshot;After=$null;Report=$null;Result='Review';Detail='Loaded baseline; after capture pending.'}
     }
 }
+function Compare-PatchBatchTarget {
+    [CmdletBinding()] param([Parameter(Mandatory)]$Target,[Parameter(Mandatory)]$Before,[Parameter(Mandatory)]$After,
+        [switch]$RequireSignedBaseline,[switch]$RequireValidSignature,[string]$ExpectedPublisher)
+    $clean=@(Assert-PatchBatchTargets @($Target))[0]
+    Assert-PatchTargetSnapshot $clean $Before
+    Assert-PatchTargetSnapshot $clean $After
+    $targetAddress=$null
+    if ([Net.IPAddress]::TryParse([string]$clean.ComputerName,[ref]$targetAddress)) { throw 'An IP target cannot be bound to the snapshot computer name.' }
+    Compare-PatchSnapshot $Before $After -ExpectedVersion $clean.ExpectedVersion -VersionField $clean.VersionField -ExpectedState $clean.ExpectedState -RequireSignedBaseline:$RequireSignedBaseline -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
+}
 function Save-PatchBatchReport {
     [CmdletBinding()] param([Parameter(Mandatory)][object[]]$Items,[Parameter(Mandatory)][string]$Path,
         [switch]$RequireSignedBaseline,[switch]$RequireValidSignature,[string]$ExpectedPublisher,
@@ -178,9 +195,7 @@ function Save-PatchBatchReport {
         $verdict='Review'
         if ($null -ne $item.Before -and $null -ne $item.After) {
             try {
-                Assert-PatchTargetSnapshot $target $item.Before
-                Assert-PatchTargetSnapshot $target $item.After
-                $report = Compare-PatchSnapshot $item.Before $item.After -ExpectedVersion $target.ExpectedVersion -VersionField $target.VersionField -ExpectedState $target.ExpectedState -RequireSignedBaseline:$RequireSignedBaseline -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
+                $report = Compare-PatchBatchTarget -Target $target -Before $item.Before -After $item.After -RequireSignedBaseline:$RequireSignedBaseline -RequireValidSignature:$RequireValidSignature -ExpectedPublisher $ExpectedPublisher
                 $verdict=$report.Verdict; $detail=$report.Summary
                 $report.Before=ConvertTo-PatchSnapshotData $item.Before; $report.After=ConvertTo-PatchSnapshotData $item.After
             } catch { $verdict='Review';$report=$null;$detail='Snapshot validation or target identity checks failed; this item cannot pass.' }

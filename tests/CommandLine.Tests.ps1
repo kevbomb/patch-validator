@@ -1,7 +1,7 @@
 Import-Module (Join-Path $PSScriptRoot '..\PatchValidator.psd1') -Force
 function Assert-CliThrows([scriptblock]$Action){$caught=$false;try{& $Action | Out-Null}catch{$caught=$true};$caught | Should Be $true}
 function New-CliSnapshot([switch]$After){
-    $s=[pscustomobject]@{SnapshotType='Application';SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName='SERVER1';ComputerIdentity='11111111-1111-1111-1111-111111111111';DisplayName='Example Editor';State='Installed';DisplayVersion='1.0';Publisher='Example';InstallLocation='C:\Example';RegistrationId='HKLM|Registry64|Example';InventoryScope='Machine';MatchCount=1;SelectionReliable=$true;Notes=@()}
+    $s=[pscustomobject]@{SnapshotType='Application';SchemaVersion=1;CapturedAtUtc='2026-01-01T10:00:00Z';ComputerName='SERVER';ComputerIdentity='11111111-1111-1111-1111-111111111111';DisplayName='Example Editor';State='Installed';DisplayVersion='1.0';Publisher='Example';InstallLocation='C:\Example';RegistrationId='HKLM|Registry64|Example';InventoryScope='Machine';MatchCount=1;SelectionReliable=$true;Notes=@()}
     if($After){$s.CapturedAtUtc='2026-01-01T11:00:00Z';$s.DisplayVersion='2.0'};return $s
 }
 Describe 'Console launcher without desktop initialization' {

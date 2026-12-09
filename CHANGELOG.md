@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Bind service and application batch snapshots to the selected computer before accepting a successful result. A selected FQDN can match the short Windows computer name in the snapshot.
+- Mark IP-based batch reports for Review because a snapshot computer name alone cannot prove which IP address was contacted.
+- Add regression tests for cross-host evidence and IP targets; 168 tests pass on Windows PowerShell 5.1 and PowerShell 7.
+
 ## 0.6.0
 
 - Fix title clipping by measuring the header text in an automatic layout.

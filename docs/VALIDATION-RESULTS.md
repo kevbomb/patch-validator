@@ -1,5 +1,9 @@
 # Local validation records
 
+## v0.6.1 - batch host binding - 2026-12-09
+
+The complete suite passed **168 tests, 0 failed, 0 skipped** on Windows PowerShell 5.1.26100.9444 and PowerShell 7.6.9. GUI smoke tests passed on both runtimes. New regressions confirm that service and application snapshots from a different computer cannot produce a successful batch report and that IP-based targets produce Review. These are local automated checks; live remote target naming and IP behavior remain deployment checks.
+
 ## v0.6.0 - unified GUI and command-line workflow - 2026-11-21
 
 The complete suite passed **165 tests, 0 failed, 0 skipped** on Windows PowerShell 5.1.26100.9444 and PowerShell 7.6.6. The new console tests cover service/application previews, CSV combinations, invalid combinations, saved before/after capture, failed-host continuation, credential isolation, explicit overwrite controls, real CMS signed validation and legacy single-snapshot adaptation.
